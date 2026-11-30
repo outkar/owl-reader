@@ -2,8 +2,17 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Owl Reader</title>
+<meta name="description" content="Read English books in the original and learn vocabulary as you go">
+<meta name="theme-color" content="#f7f6f2" id="themeColor">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default" id="sbStyle">
+<meta name="apple-mobile-web-app-title" content="Owl Reader">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -172,6 +181,62 @@ input[type=range]{accent-color:var(--accent)}
 .bars i.goal{background:var(--ok)}
 .ring{--p:0;width:58px;height:58px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--surface2) 0);display:grid;place-items:center}
 .ring span{width:44px;height:44px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:12px;font-weight:600}
+/* ---------- mobile & installed-app ---------- */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+button,.w,label{touch-action:manipulation}
+#top{padding-top:env(safe-area-inset-top);transition:transform .25s}
+#top.hide{transform:translateY(-100%)}
+#tabbar{display:none}
+.sheet-handle{display:none}
+#installTip{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:70;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px 14px;display:flex;gap:10px;align-items:flex-start;font-size:14px}
+#installTip img{width:44px;height:44px;border-radius:10px}
+#installTip .x{margin-left:auto}
+@media (max-width:760px){
+  #nav [data-view]{display:none}
+  #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:35;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));transition:transform .25s}
+  #tabbar.hide{transform:translateY(110%)}
+  #tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0;font-size:11px;color:var(--muted);position:relative;min-height:48px}
+  #tabbar button .ic{font-size:20px;line-height:1.1}
+  #tabbar button.on{color:var(--accent);font-weight:600}
+  #tabbar .badge{position:absolute;top:2px;left:calc(50% + 6px);font-size:10px}
+  main{padding:0 16px calc(80px + env(safe-area-inset-bottom))}
+  #topIn{min-height:48px}
+  #nav .btn{min-width:44px;min-height:44px;justify-content:center;padding:6px 8px}
+  #tocBtn{min-width:44px;min-height:44px}
+  #chTitle{display:block;font-size:12px;text-align:left}
+  #logo .lbl{display:inline}
+  body.reading #logo .lbl{display:none}
+  #textWrap{padding:22px 0 40px}
+  #text{font-size:calc(var(--fs) * .92)}
+  #text p{text-indent:1.1em;margin-bottom:.75em;hyphens:auto;-webkit-hyphens:auto;text-align:justify}
+  .chnav{margin-top:28px}
+  .chnav .btn{flex:1;justify-content:center;min-height:48px}
+  .bm-mark::before{left:-13px;width:7px;height:11px}
+  h1{font-size:24px}
+  #library,.page{padding-top:22px}
+  #drop{padding:26px 16px}
+  .feat{grid-template-columns:1fr 1fr}
+  .feat div{font-size:13px;padding:10px}
+  input,select,textarea{font-size:16px!important}
+  #pop{padding:8px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  #pop .sheet-handle{display:block;width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 10px}
+  #pop .acts .btn{flex:1;justify-content:center;min-height:42px}
+  #pop .defs{max-height:28vh}
+  #settings{top:auto!important;left:0;right:0;bottom:0;width:auto;max-width:none;border-radius:18px 18px 0 0;padding:14px 18px calc(18px + env(safe-area-inset-bottom));max-height:80vh}
+  #settings .seg button{min-height:42px}
+  #ttsBar{bottom:calc(72px + env(safe-area-inset-bottom))}
+  body.immersive #ttsBar{bottom:calc(16px + env(safe-area-inset-bottom))}
+  #drawer{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);width:86vw}
+  .toc-item{padding:11px 10px}
+  .card{padding:26px 16px;min-height:260px}
+  .card .big{font-size:28px}
+  .rate button{min-height:54px}
+  .vitem{padding:12px}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}
+  .kpi .v{font-size:22px}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;z-index:90;font-size:14px;opacity:0;transition:.25s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -203,7 +268,7 @@ input[type=range]{accent-color:var(--accent)}
     <div id="drop">
       <div style="font-size:34px">📖</div>
       <p><b>Drop files here</b> or</p>
-      <p><label class="btn primary">Choose files<input type="file" id="fileIn" accept=".pdf,.epub,.txt" multiple hidden></label></p>
+      <p><label class="btn primary">Choose files<input type="file" id="fileIn" accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" multiple hidden></label></p>
       <p style="font-size:13px">You can add a whole series at once</p>
       <div id="parseStatus" class="hidden"><div id="parseLbl"></div><div class="pbar"><div id="parseBar"></div></div></div>
     </div>
@@ -257,6 +322,15 @@ input[type=range]{accent-color:var(--accent)}
     <div id="statsBody"></div>
   </section>
 </main>
+
+<nav id="tabbar">
+  <button data-view="library"><span class="ic">📚</span>Books</button>
+  <button data-view="reader" id="tabRead"><span class="ic">📖</span>Reading</button>
+  <button data-view="vocab"><span class="ic">📝</span>Words</button>
+  <button data-view="cards"><span class="ic">🃏</span>Practice<span class="badge hidden" id="dCount2">0</span></button>
+  <button data-view="stats"><span class="ic">📈</span>Progress</button>
+</nav>
+<div id="installTip" class="hidden"><img src="icons/apple-touch-icon.png" alt=""><div><b>Install Owl Reader</b><br>Tap <b>Share</b> <svg width="14" height="16" viewBox="0 0 14 18" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px"><path d="M7 1v11M3 5l4-4 4 4M4 8H1v9h12V8h-3"/></svg> then <b>Add to Home Screen</b> to use it like an app — full screen, works offline.</div><button class="btn sm ghost x" id="installX">✕</button></div>
 
 <aside id="drawer">
   <div class="tabs"><button data-tab="toc" class="on">Contents</button><button data-tab="bm">Bookmarks</button><button data-tab="search">Search</button></div>
@@ -326,6 +400,8 @@ function chNum(s){s=s.toLowerCase();if(/^\d+$/.test(s))return +s;
   if(/^[ivxlc]+$/.test(s)){const m={i:1,v:5,x:10,l:50,c:100};let n=0;for(let i=0;i<s.length;i++){const a=m[s[i]],b=m[s[i+1]]||0;n+=a<b?-a:a}return n}
   const parts=s.split('-');let n=0;for(const p of parts){if(TENS[p])n+=TENS[p];else if(NUMW.indexOf(p)>=0)n+=NUMW.indexOf(p);else return 0}return n}
 const CH_RE=/^\s*chapter\s+([a-z]+(?:-[a-z]+)?|\d+|[ivxlc]+)\b[\s.:—–-]*(.*)$/i;
+const TITLE_CONT=/\b(and|of|the|to|in|a|from|with|for|on)$/i;
+const isCapsLine=t=>t.length<45&&/[A-Z]/.test(t)&&!/[a-z]/.test(t);
 const titleCase=s=>s===s.toUpperCase()?s.toLowerCase().replace(/(^|[\s"'(-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()):s;
 
 function buildChapters(paras){
@@ -341,6 +417,7 @@ function buildChapters(paras){
       if(cur.paras.length)chapters.push(cur);
       let title=m[2].trim();
       if(!title&&i+1<paras.length&&paras[i+1].length<70&&!/[.!?]["”’]?$/.test(paras[i+1])){title=paras[++i]}
+      while(title&&TITLE_CONT.test(title)&&i+1<paras.length&&isCapsLine(paras[i+1])){title+=' '+paras[++i]}
       cur={title:'Chapter '+(n||m[1])+(title?' · '+titleCase(title):''),paras:[],vol};
     } else cur.paras.push(p);
   }
@@ -496,7 +573,9 @@ function show(v){
   $('#chTitle').textContent=v==='reader'&&book?book.chapters[chIdx].title:'';
   $('#progressBar').classList.toggle('hidden',v!=='reader');
   $$('#nav [data-view]').forEach(b=>b.classList.toggle('primary',b.dataset.view===v));
-  closePop();closeDrawer();
+  $$('#tabbar [data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+  document.body.classList.toggle('reading',v==='reader');setBars(true);
+  closePop();closeDrawer();$('#settings').classList.add('hidden');
   if(v==='library')renderLibrary();
   if(v==='vocab')renderVocab();
   if(v==='cards')startCards();
@@ -505,11 +584,41 @@ function show(v){
   store.set('view',v);
 }
 $$('#nav [data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.view==='library'&&view==='library')return;show(b.dataset.view)});
+$$('#tabbar [data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;if(v===view){if(v!=='reader')window.scrollTo({top:0,behavior:'smooth'});return}
+  if(v==='reader'){resumeReading();return}show(v)});
+async function resumeReading(){
+  if(book){const p=progress[book.id]||{ch:chIdx,para:0};show('reader');renderChapter(p.ch,p.para);return}
+  const lb=store.get('lastBook',null);
+  if(lb&&library.some(b=>b.id===lb))return openBook(lb);
+  if(library.length)return openBook(library[0].id);
+  show('library');toast('Add a book first 📚');
+}
+/* immersive reading: hide bars while scrolling down */
+let lastY=0;
+function setBars(on){$('#top').classList.toggle('hide',!on);$('#tabbar').classList.toggle('hide',!on);document.body.classList.toggle('immersive',!on)}
+window.addEventListener('scroll',()=>{
+  const y=scrollY,d=y-lastY;
+  if(view==='reader'&&innerWidth<=760&&pop.classList.contains('hidden')){
+    const nearEnd=innerHeight+y>=document.body.scrollHeight-60;
+    if(d>10&&y>120&&!nearEnd)setBars(false);else if(d<-10||nearEnd||y<60)setBars(true);
+  }
+  if(Math.abs(d)>10)lastY=y;
+},{passive:true});
+$('#textWrap').addEventListener('click',e=>{
+  if(innerWidth>760||e.target.closest('.w,button')||!pop.classList.contains('hidden'))return;
+  const sel=getSelection();if(sel&&!sel.isCollapsed)return;
+  setBars($('#top').classList.contains('hide'));
+});
 $('#logo').onclick=()=>show('library');
 
 /* ================= reader ================= */
 async function openBook(id,pos){
   const b=await DB.get(id);if(!b){toast('Book not found');return}
+  // tidy chapter titles from older imports
+  b.chapters.forEach(c=>{
+    c.title=c.title.replace(/^Начало$/,'Front matter').replace(/^Часть /,'Part ').replace(/^Раздел /,'Section ');
+    while(TITLE_CONT.test(c.title)&&c.paras.length>1&&isCapsLine(c.paras[0])){c.title+=' '+titleCase(c.paras.shift())}
+  });
   book=b;store.set('lastBook',id);
   const p=pos||progress[id]||{ch:0,para:0};
   show('reader');renderChapter(Math.min(p.ch,b.chapters.length-1),p.para);
@@ -701,7 +810,13 @@ $('#ttsPrev').onclick=()=>{tts.para=Math.max(0,tts.para-1);tts.paused=false;$('#
 /* ================= popup ================= */
 const pop=$('#pop');let popWord=null;
 function placePop(rect){
+  if(!pop.querySelector('.sheet-handle'))pop.insertAdjacentHTML('afterbegin','<div class="sheet-handle"></div>');
   pop.classList.remove('hidden');
+  if(innerWidth<=640){ // bottom sheet: keep the tapped word visible above it
+    setBars(false);
+    requestAnimationFrame(()=>{const over=rect.bottom-(innerHeight-pop.offsetHeight)+24;if(over>0)window.scrollBy({top:over,behavior:'smooth'})});
+    return;
+  }
   const pw=pop.offsetWidth,ph=pop.offsetHeight;
   let left=rect.left+scrollX+rect.width/2-pw/2;left=Math.max(12+scrollX,Math.min(left,scrollX+innerWidth-pw-12));
   let top=rect.bottom+scrollY+8;if(rect.bottom+ph+16>innerHeight&&rect.top>ph+70)top=rect.top+scrollY-ph-8;
@@ -777,7 +892,14 @@ async function onSelect(){
   if(innerWidth>640)placePop(rng.getBoundingClientRect());
 }
 $('#text').addEventListener('mouseup',()=>setTimeout(onSelect,10));
-$('#text').addEventListener('touchend',()=>setTimeout(onSelect,350));
+const coarse=matchMedia('(pointer:coarse)').matches;
+let selT;
+if(coarse)document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(()=>{const s=getSelection();if(s&&!s.isCollapsed&&(!popWord||popWord.phrase!==s.toString().replace(/\s+/g,' ').trim()))onSelect()},700)});
+/* swipe the bottom sheet down to close */
+let sheetY=null;
+pop.addEventListener('touchstart',e=>{sheetY=(pop.scrollTop<=0)?e.touches[0].clientY:null},{passive:true});
+pop.addEventListener('touchmove',e=>{if(sheetY===null||innerWidth>640)return;const dy=e.touches[0].clientY-sheetY;if(dy>0)pop.style.transform=`translateY(${dy}px)`},{passive:true});
+pop.addEventListener('touchend',e=>{if(sheetY===null)return;const dy=e.changedTouches[0].clientY-sheetY;pop.style.transform='';sheetY=null;if(dy>80&&innerWidth<=640)closePop()});
 $('#text').addEventListener('click',e=>{
   const s=e.target.closest('.w');const sel=getSelection();
   if(sel&&!sel.isCollapsed&&sel.toString().trim().includes(' '))return;
@@ -929,6 +1051,7 @@ function applySettings(){
   $('#langS').value=settings.lang;$('#rateR').value=settings.rate;$('#rateV').textContent=settings.rate+'×';
   $('#goalR').value=settings.goal;$('#goalV').textContent=settings.goal;$('#hlC').checked=settings.hl;$('#voiceS').value=settings.voice;
   store.set('settings',settings);
+  requestAnimationFrame(()=>{$('#themeColor').content=getComputedStyle(document.body).backgroundColor});
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applySettings);
 $('#setBtn').onclick=()=>$('#settings').classList.toggle('hidden');
@@ -961,7 +1084,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 
-function updateBadges(){$('#vCount').textContent=Object.keys(vocab).length;const d=dueItems().length;$('#dCount').textContent=d;$('#dCount').classList.toggle('hidden',!d)}
+function updateBadges(){$('#vCount').textContent=Object.keys(vocab).length;const d=dueItems().length;for(const id of ['#dCount','#dCount2']){$(id).textContent=d;$(id).classList.toggle('hidden',!d)}}
 
 /* ================= init ================= */
 rebuildForms();applySettings();updateBadges();renderLibrary();
@@ -970,6 +1093,17 @@ rebuildForms();applySettings();updateBadges();renderLibrary();
   if(v==='reader'&&lb&&library.some(b=>b.id===lb))await openBook(lb);else show(v==='reader'?'library':v);
 })();
 window.OWL={importBuffer,openBook};
+
+/* ================= installable app ================= */
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+(()=>{
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(!ios||standalone||store.get('installTipX',false))return;
+  setTimeout(()=>$('#installTip').classList.remove('hidden'),2500);
+  $('#installX').onclick=()=>{$('#installTip').classList.add('hidden');store.set('installTipX',true)};
+})();
 </script>
 </body>
 </html>
