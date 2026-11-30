@@ -136,6 +136,14 @@ h1{font:600 30px/1.2 'Literata',Georgia,serif;margin:0 0 6px}
 #settings .seg button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 #settings select{padding:7px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 #settings .chk{flex-direction:row;align-items:center;color:var(--text)}
+#syncBox{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+#syncBox b{font-size:14px}
+#syncBox p{margin:0;color:var(--muted);line-height:1.45}
+#syncBox ol{margin:0;padding-left:18px;color:var(--muted);line-height:1.5}
+#syncBox a{color:var(--accent)}
+#syncBox input{padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit}
+#syncBox .row{display:flex;gap:8px}#syncBox .row .btn{flex:1}
+#syncBox .ok{color:var(--text)}#syncBox .err{color:#c0392b}
 input[type=range]{accent-color:var(--accent)}
 
 /* reading-aloud bar */
@@ -298,6 +306,7 @@ button,.w,label{touch-action:manipulation}
     <div class="toolbar">
       <input id="vSearch" placeholder="Search words or translations…">
       <select id="vFilter"><option value="all">All</option><option value="learning">Learning</option><option value="done">Learned</option></select>
+      <button class="btn" id="syncBtn">☁ Sync</button>
       <button class="btn" id="exportCsv">⬇ CSV for Anki</button>
     </div>
     <div id="vList"></div>
@@ -351,6 +360,7 @@ button,.w,label{touch-action:manipulation}
   <label>Speech rate: <span id="rateV"></span><input type="range" id="rateR" min="0.5" max="1.5" step="0.05"></label>
   <label>Daily goal, minutes: <span id="goalV"></span><input type="range" id="goalR" min="5" max="90" step="5"></label>
   <label class="chk"><input type="checkbox" id="hlC"> Underline words from my list</label>
+  <div id="syncBox"></div>
 </div>
 
 <div id="ttsBar" class="hidden"><button class="btn sm" id="ttsPrev">⏮</button><button class="btn sm primary" id="ttsPlay">⏸</button><button class="btn sm" id="ttsNext">⏭</button><span id="ttsInfo"></span><button class="btn sm ghost" id="ttsStop">✕</button></div>
@@ -386,7 +396,16 @@ let bookmarks=store.get('bookmarks',{});  // bookId -> [{ch,para,text,at}]
 let stats=store.get('stats',{days:{}});
 let book=null, chIdx=0, paraCum=[];
 let forms=new Map();
-const saveVocab=()=>{store.set('vocab',vocab);rebuildForms();updateBadges()};
+let tombs=store.get('tombs',{});          // deleted key -> time (for sync)
+const itemSig=it=>{const {u,...r}=it;return JSON.stringify(r)};
+let vocabSig={};for(const k in vocab)vocabSig[k]=itemSig(vocab[k]);
+function saveVocab(){
+  const now=Date.now(),sig={};
+  for(const k in vocab){sig[k]=itemSig(vocab[k]);if(sig[k]!==vocabSig[k])vocab[k].u=now;if(tombs[k])delete tombs[k]}
+  for(const k in vocabSig)if(!(k in vocab))tombs[k]=now;
+  vocabSig=sig;store.set('vocab',vocab);store.set('tombs',tombs);rebuildForms();updateBadges();
+  if(typeof Sync!=='undefined')Sync.soon();
+}
 function rebuildForms(){forms=new Map();for(const k in vocab)for(const f of (vocab[k].forms||[k]))forms.set(f,k)}
 const norm=w=>w.toLowerCase().replace(/’/g,"'");
 function dayStat(){const d=today();return stats.days[d]||(stats.days[d]={sec:0,looked:0,saved:0,reviewed:0,words:0})}
@@ -907,7 +926,7 @@ $('#text').addEventListener('click',e=>{
 });
 document.addEventListener('mousedown',e=>{
   if(!pop.classList.contains('hidden')&&!pop.contains(e.target)&&!e.target.closest('.w'))closePop();
-  if(!$('#settings').classList.contains('hidden')&&!$('#settings').contains(e.target)&&e.target!==$('#setBtn'))$('#settings').classList.add('hidden');
+  if(!$('#settings').classList.contains('hidden')&&!$('#settings').contains(e.target)&&e.target!==$('#setBtn')&&!e.target.closest('#syncBtn'))$('#settings').classList.add('hidden');
 });
 
 /* ================= vocab view ================= */
@@ -1054,7 +1073,7 @@ function applySettings(){
   requestAnimationFrame(()=>{$('#themeColor').content=getComputedStyle(document.body).backgroundColor});
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applySettings);
-$('#setBtn').onclick=()=>$('#settings').classList.toggle('hidden');
+$('#setBtn').onclick=()=>{$('#settings').classList.toggle('hidden');if(typeof Sync!=='undefined'&&!Sync.busy)Sync.render()};
 $$('#themeSeg button').forEach(b=>b.onclick=()=>{settings.theme=b.dataset.v;applySettings()});
 $$('#fontSeg button').forEach(b=>b.onclick=()=>{settings.font=b.dataset.v;applySettings()});
 const keepPos=fn=>()=>{const p=view==='reader'?currentPara():null;fn();applySettings();if(p!==null){const el=$(`#text p[data-i="${p}"]`);el&&window.scrollTo(0,el.getBoundingClientRect().top+scrollY-90)}};
@@ -1092,7 +1111,101 @@ rebuildForms();applySettings();updateBadges();renderLibrary();
   const v=store.get('view','library'),lb=store.get('lastBook',null);
   if(v==='reader'&&lb&&library.some(b=>b.id===lb))await openBook(lb);else show(v==='reader'?'library':v);
 })();
-window.OWL={importBuffer,openBook};
+/* ================= vocabulary sync (private GitHub Gist) ================= */
+const Sync={
+  FILE:'owl-reader-vocab.json',
+  cfg:store.get('sync',null),   // {token,gist,last,login}
+  busy:false,again:false,t:null,err:'',
+  api(path,opt={}){return fetch('https://api.github.com'+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+this.cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}})
+    .then(async r=>{if(!r.ok){const e=new Error(r.status===401?'Token rejected — check it or create a new one':r.status===404?'Not found (does the token have the gist scope?)':'GitHub error '+r.status);e.status=r.status;throw e}return r.json()})},
+  merge(a,b){ // a,b: {vocab,tombs}
+    const vocab={},tombs={...a.tombs};
+    for(const k in b.tombs)tombs[k]=Math.max(tombs[k]||0,b.tombs[k]);
+    const keys=new Set([...Object.keys(a.vocab),...Object.keys(b.vocab)]);
+    for(const k of keys){
+      const x=a.vocab[k],y=b.vocab[k],ux=x?(x.u||x.added||0):-1,uy=y?(y.u||y.added||0):-1;
+      const win=ux>=uy?x:y,uw=Math.max(ux,uy);
+      if(tombs[k]&&tombs[k]>=uw)continue;
+      if(tombs[k])delete tombs[k];
+      vocab[k]=win;
+    }
+    const old=Date.now()-180*864e5;for(const k in tombs)if(tombs[k]<old)delete tombs[k];
+    return {vocab,tombs};
+  },
+  async findGist(){
+    for(let page=1;page<=5;page++){
+      const list=await this.api('/gists?per_page=100&page='+page);
+      const g=list.find(g=>g.files&&g.files[this.FILE]);if(g)return g.id;
+      if(list.length<100)break;
+    }
+    return null;
+  },
+  async readRemote(){
+    const g=await this.api('/gists/'+this.cfg.gist),f=g.files[this.FILE];
+    if(!f)return {vocab:{},tombs:{}};
+    let txt=f.content;if(f.truncated)txt=await fetch(f.raw_url,{cache:'no-store'}).then(r=>r.text());
+    try{const d=JSON.parse(txt);return {vocab:d.vocab||{},tombs:d.tombs||{}}}catch(e){return {vocab:{},tombs:{}}}
+  },
+  body(d){return JSON.stringify({files:{[this.FILE]:{content:JSON.stringify({app:'owl-reader',v:1,at:new Date().toISOString(),vocab:d.vocab,tombs:d.tombs})}}})},
+  async run(){
+    if(!this.cfg||!navigator.onLine)return;
+    if(this.busy){this.again=true;return}
+    this.busy=true;this.err='';this.render('Syncing…');
+    try{
+      const remote=await this.readRemote();
+      const merged=this.merge({vocab,tombs},remote);
+      const ms=JSON.stringify(merged);
+      if(ms!==JSON.stringify({vocab,tombs})){ // apply to this device without re-stamping
+        vocab=merged.vocab;tombs=merged.tombs;vocabSig={};for(const k in vocab)vocabSig[k]=itemSig(vocab[k]);
+        store.set('vocab',vocab);store.set('tombs',tombs);rebuildForms();updateBadges();refreshSaved();
+        if(view==='vocab')renderVocab();
+      }
+      if(ms!==JSON.stringify(this.merge(remote,{vocab:{},tombs:{}})))
+        await this.api('/gists/'+this.cfg.gist,{method:'PATCH',body:this.body(merged)});
+      this.cfg.last=Date.now();store.set('sync',this.cfg);
+    }catch(e){this.err=e.message;if(e.status===404){this.cfg.gist=null;store.set('sync',this.cfg)}}
+    finally{this.busy=false;this.render();if(this.again){this.again=false;this.soon(500)}}
+  },
+  soon(ms=2500){if(!this.cfg)return;clearTimeout(this.t);this.t=setTimeout(()=>this.run(),ms)},
+  async connect(token){
+    this.cfg={token:token.trim()};this.err='';this.render('Connecting…');
+    try{
+      const me=await this.api('/user');this.cfg.login=me.login;
+      this.cfg.gist=await this.findGist();
+      if(!this.cfg.gist){const g=await this.api('/gists',{method:'POST',body:JSON.stringify({description:'Owl Reader — my words (sync)',public:false,...JSON.parse(this.body({vocab:{},tombs:{}}))})});this.cfg.gist=g.id}
+      store.set('sync',this.cfg);await this.run();
+      toast(this.err?this.err:'Sync is on ☁ '+Object.keys(vocab).length+' words');
+    }catch(e){this.cfg=null;store.set('sync',null);this.err=e.message;this.render()}
+  },
+  disconnect(){if(!confirm('Turn off sync on this device? Your words stay here and in GitHub.'))return;this.cfg=null;this.err='';store.set('sync',null);this.render()},
+  ago(t){if(!t)return 'never';const s=(Date.now()-t)/1e3;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':new Date(t).toLocaleDateString()},
+  render(status){
+    const box=$('#syncBox');if(!box)return;
+    if(!this.cfg||!this.cfg.gist&&!status){
+      box.innerHTML=`<b>☁ Sync words between devices</b>
+        <p>Your word list is kept in a private (secret) Gist on your GitHub account, so the phone and the computer see the same words and review progress.</p>
+        <ol><li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Owl%20Reader%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only the <b>gist</b> box ticked, no expiration.</li>
+        <li>Paste it below on <b>each</b> device (the same token works everywhere).</li></ol>
+        <input id="syncTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…">
+        <div class="row"><button class="btn primary" id="syncGo">Turn on sync</button></div>
+        ${this.err?`<p class="err">${esc(this.err)}</p>`:''}${status?`<p>${esc(status)}</p>`:''}`;
+      $('#syncGo').onclick=()=>{const v=$('#syncTok').value;if(v.trim().length<20)return toast('Paste the token first');this.connect(v)};
+      return;
+    }
+    box.innerHTML=`<b>☁ Sync is on</b>
+      <p class="${this.err?'err':'ok'}">${status?esc(status):this.err?esc(this.err):'Last synced '+this.ago(this.cfg.last)+(this.cfg.login?' · @'+esc(this.cfg.login):'')}</p>
+      <div class="row"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="syncOff">Turn off</button></div>`;
+    $('#syncNow').onclick=()=>this.run();$('#syncOff').onclick=()=>this.disconnect();
+  }
+};
+Sync.render();
+if(Sync.cfg&&!Sync.cfg.gist&&Sync.cfg.token)Sync.connect(Sync.cfg.token);else Sync.soon(800);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.soon(300);else if(Sync.t){clearTimeout(Sync.t);Sync.run()}});
+addEventListener('online',()=>Sync.soon(300));
+setInterval(()=>{if(document.visibilityState==='visible'&&view==='vocab')Sync.soon(0)},60e3);
+$('#syncBtn').onclick=()=>{$('#settings').classList.remove('hidden');Sync.render();setTimeout(()=>$('#syncBox').scrollIntoView({block:'nearest',behavior:'smooth'}),50)};
+
+window.OWL={importBuffer,openBook,Sync};
 
 /* ================= installable app ================= */
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
