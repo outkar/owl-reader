@@ -245,6 +245,7 @@ button,.w,label{touch-action:manipulation}
   .kpi .v{font-size:22px}
   #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 }
+#toast.act{pointer-events:auto;cursor:pointer;max-width:calc(100vw - 32px);text-align:center}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;z-index:90;font-size:14px;opacity:0;transition:.25s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -377,7 +378,7 @@ const store={
   set(k,v){try{localStorage.setItem('owl:'+k,JSON.stringify(v))}catch(e){}}
 };
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200)}
+function toast(msg){const t=$('#toast');t.classList.remove('act');t.onclick=null;t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200)}
 const memBooks=new Map();
 const DB={
   db:null,
@@ -392,6 +393,10 @@ let settings=Object.assign({theme:'auto',fs:20,lh:1.75,w:680,font:'serif',lang:'
 let library=store.get('library',[]);      // [{id,title,words,chapters,added,type}]
 let vocab=store.get('vocab',{});          // key -> item
 let progress=store.get('progress',{});    // bookId -> {ch,para,pct,at}
+let posSync=store.get('posSync',{});      // book fingerprint -> {ch,para,pct,at,t} (synced)
+const bookKey=b=>'c'+b.chapters+'w'+b.words;
+const libByKey=k=>library.find(b=>bookKey(b)===k);
+for(const b of library){const p=progress[b.id],k=bookKey(b);if(p&&(!posSync[k]||posSync[k].at<p.at))posSync[k]={...p,t:b.title}}
 let bookmarks=store.get('bookmarks',{});  // bookId -> [{ch,para,text,at}]
 let stats=store.get('stats',{days:{}});
 let book=null, chIdx=0, paraCum=[];
@@ -682,6 +687,7 @@ function savePos(){
   if(para>lastPara){dayStat().words+=(paraCum[para]||0)-(paraCum[lastPara]||0)}
   lastPara=para;
   progress[book.id]={ch:chIdx,para,pct,at:Date.now()};store.set('progress',progress);
+  const lb=library.find(x=>x.id===book.id);if(lb){posSync[bookKey(lb)]={...progress[book.id],t:lb.title};store.set('posSync',posSync);if(typeof Sync!=='undefined')Sync.later()}
   $('#progressBar div').style.width=(pct*100).toFixed(2)+'%';
 }
 window.addEventListener('scroll',()=>{activity();if(view!=='reader')return;clearTimeout(scrollT);scrollT=setTimeout(savePos,250)},{passive:true});
@@ -1129,8 +1135,9 @@ const Sync={
       if(tombs[k])delete tombs[k];
       vocab[k]=win;
     }
+    const pos={...(a.pos||{})};for(const k in (b.pos||{}))if(!pos[k]||b.pos[k].at>pos[k].at)pos[k]=b.pos[k];
     const old=Date.now()-180*864e5;for(const k in tombs)if(tombs[k]<old)delete tombs[k];
-    return {vocab,tombs};
+    return {vocab,tombs,pos};
   },
   async findGist(){
     for(let page=1;page<=5;page++){
@@ -1142,39 +1149,59 @@ const Sync={
   },
   async readRemote(){
     const g=await this.api('/gists/'+this.cfg.gist),f=g.files[this.FILE];
-    if(!f)return {vocab:{},tombs:{}};
+    if(!f)return {vocab:{},tombs:{},pos:{}};
     let txt=f.content;if(f.truncated)txt=await fetch(f.raw_url,{cache:'no-store'}).then(r=>r.text());
-    try{const d=JSON.parse(txt);return {vocab:d.vocab||{},tombs:d.tombs||{}}}catch(e){return {vocab:{},tombs:{}}}
+    try{const d=JSON.parse(txt);return {vocab:d.vocab||{},tombs:d.tombs||{},pos:d.pos||{}}}catch(e){return {vocab:{},tombs:{},pos:{}}}
   },
-  body(d){return JSON.stringify({files:{[this.FILE]:{content:JSON.stringify({app:'owl-reader',v:1,at:new Date().toISOString(),vocab:d.vocab,tombs:d.tombs})}}})},
+  body(d){return JSON.stringify({files:{[this.FILE]:{content:JSON.stringify({app:'owl-reader',v:1,at:new Date().toISOString(),vocab:d.vocab,tombs:d.tombs,pos:d.pos||{}})}}})},
   async run(){
     if(!this.cfg||!navigator.onLine)return;
     if(this.busy){this.again=true;return}
     this.busy=true;this.err='';this.render('Syncing…');
     try{
       const remote=await this.readRemote();
-      const merged=this.merge({vocab,tombs},remote);
+      const merged=this.merge({vocab,tombs,pos:posSync},remote);
       const ms=JSON.stringify(merged);
-      if(ms!==JSON.stringify({vocab,tombs})){ // apply to this device without re-stamping
+      this.applyPos(merged.pos);
+      if(JSON.stringify({vocab:merged.vocab,tombs:merged.tombs})!==JSON.stringify({vocab,tombs})){ // apply to this device without re-stamping
         vocab=merged.vocab;tombs=merged.tombs;vocabSig={};for(const k in vocab)vocabSig[k]=itemSig(vocab[k]);
         store.set('vocab',vocab);store.set('tombs',tombs);rebuildForms();updateBadges();refreshSaved();
         if(view==='vocab')renderVocab();
       }
-      if(ms!==JSON.stringify(this.merge(remote,{vocab:{},tombs:{}})))
+      if(ms!==JSON.stringify(this.merge(remote,{vocab:{},tombs:{},pos:{}})))
         await this.api('/gists/'+this.cfg.gist,{method:'PATCH',body:this.body(merged)});
       this.cfg.last=Date.now();store.set('sync',this.cfg);
     }catch(e){this.err=e.message;if(e.status===404){this.cfg.gist=null;store.set('sync',this.cfg)}}
     finally{this.busy=false;this.render();if(this.again){this.again=false;this.soon(500)}}
   },
-  soon(ms=2500){if(!this.cfg)return;clearTimeout(this.t);this.t=setTimeout(()=>this.run(),ms)},
+  applyPos(pos){
+    posSync=pos;store.set('posSync',posSync);
+    let changed=false;
+    for(const b of library){
+      const r=pos[bookKey(b)],l=progress[b.id];
+      if(!r||(l&&l.at>=r.at))continue;
+      progress[b.id]={ch:r.ch,para:r.para,pct:r.pct,at:r.at};changed=true;
+      if(book&&book.id===b.id&&view==='reader'&&(r.ch!==chIdx||Math.abs(r.para-currentPara())>2))this.offerJump(r);
+    }
+    if(changed){store.set('progress',progress);if(view==='library')renderLibrary()}
+  },
+  offerJump(r){
+    const t=$('#toast'),ch=book.chapters[r.ch];
+    t.textContent='📱 Continue where you left off: '+(ch?ch.title:'Chapter '+(r.ch+1))+' · '+Math.round(r.pct*100)+'% — tap to jump';
+    t.classList.add('show','act');clearTimeout(toast._t);
+    t.onclick=()=>{t.classList.remove('show','act');t.onclick=null;renderChapter(r.ch,r.para)};
+    toast._t=setTimeout(()=>{t.classList.remove('show','act');t.onclick=null},9000);
+  },
+  later(){if(this.cfg&&!this.t)this.t=setTimeout(()=>{this.t=null;this.run()},15000)},
+  soon(ms=2500){if(!this.cfg)return;clearTimeout(this.t);this.t=setTimeout(()=>{this.t=null;this.run()},ms)},
   async connect(token){
     this.cfg={token:token.trim()};this.err='';this.render('Connecting…');
     try{
       const me=await this.api('/user');this.cfg.login=me.login;
       this.cfg.gist=await this.findGist();
-      if(!this.cfg.gist){const g=await this.api('/gists',{method:'POST',body:JSON.stringify({description:'Owl Reader — my words (sync)',public:false,...JSON.parse(this.body({vocab:{},tombs:{}}))})});this.cfg.gist=g.id}
+      if(!this.cfg.gist){const g=await this.api('/gists',{method:'POST',body:JSON.stringify({description:'Owl Reader — my words (sync)',public:false,...JSON.parse(this.body({vocab:{},tombs:{},pos:{}}))})});this.cfg.gist=g.id}
       store.set('sync',this.cfg);await this.run();
-      toast(this.err?this.err:'Sync is on ☁ '+Object.keys(vocab).length+' words');
+      if(!$('#toast').classList.contains('act'))toast(this.err?this.err:'Sync is on ☁ '+Object.keys(vocab).length+' words');
     }catch(e){this.cfg=null;store.set('sync',null);this.err=e.message;this.render()}
   },
   disconnect(){if(!confirm('Turn off sync on this device? Your words stay here and in GitHub.'))return;this.cfg=null;this.err='';store.set('sync',null);this.render()},
@@ -1182,8 +1209,8 @@ const Sync={
   render(status){
     const box=$('#syncBox');if(!box)return;
     if(!this.cfg||!this.cfg.gist&&!status){
-      box.innerHTML=`<b>☁ Sync words between devices</b>
-        <p>Your word list is kept in a private (secret) Gist on your GitHub account, so the phone and the computer see the same words and review progress.</p>
+      box.innerHTML=`<b>☁ Sync between devices</b>
+        <p>Your word list is kept in a private (secret) Gist on your GitHub account, so the phone and the computer share the same words, review progress and reading position.</p>
         <ol><li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Owl%20Reader%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only the <b>gist</b> box ticked, no expiration.</li>
         <li>Paste it below on <b>each</b> device (the same token works everywhere).</li></ol>
         <input id="syncTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…">
@@ -1200,8 +1227,9 @@ const Sync={
 };
 Sync.render();
 if(Sync.cfg&&!Sync.cfg.gist&&Sync.cfg.token)Sync.connect(Sync.cfg.token);else Sync.soon(800);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.soon(300);else if(Sync.t){clearTimeout(Sync.t);Sync.run()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.soon(300);else if(Sync.t){clearTimeout(Sync.t);Sync.t=null;Sync.run()}});
 addEventListener('online',()=>Sync.soon(300));
+addEventListener('focus',()=>Sync.soon(300));
 setInterval(()=>{if(document.visibilityState==='visible'&&view==='vocab')Sync.soon(0)},60e3);
 $('#syncBtn').onclick=()=>{$('#settings').classList.remove('hidden');Sync.render();setTimeout(()=>$('#syncBox').scrollIntoView({block:'nearest',behavior:'smooth'}),50)};
 
