@@ -1,5 +1,5 @@
 // Owl Reader service worker: app shell offline, network-first for the page.
-const VERSION = 'owl-v4';
+const VERSION = 'owl-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png'];
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 
