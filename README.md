@@ -12,6 +12,7 @@ A single-page web app for reading English books in the original and building voc
 - Word list and reading position sync between phone and computer via a private GitHub Gist (Settings → Sync; needs a token with the `gist` scope only)
 - Flashcards with spaced repetition, fill-the-gap and translation → word modes
 - Read aloud with paragraph highlighting
+- Scroll or turn pages (swipe, tap the edges, arrow keys)
 - Contents, search, bookmarks, auto-saved reading position
 - Light / sepia / dark themes, font, size, spacing and width settings
 - Daily goal, streak and reading stats

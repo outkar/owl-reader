@@ -259,6 +259,21 @@ button,.w,label{touch-action:manipulation}
   body.reading main{padding-bottom:0}
   body.immersive #ttsBar{bottom:calc(var(--vm) + 8px + env(safe-area-inset-bottom))}
 }
+/* page-turn mode */
+body.paged.reading{overflow:hidden;overscroll-behavior:none}
+body.paged.reading #textWrap{position:fixed;left:0;right:0;top:84px;bottom:52px;padding:0 24px;touch-action:pinch-zoom}
+body.paged.reading #text{height:100%;overflow:hidden;column-fill:auto}
+body.paged.reading #text p{break-inside:auto;orphans:2;widows:2}
+body.paged.reading #text .ch-h{break-after:avoid}
+body.paged.reading .chnav{display:none}
+@media (min-width:761px){
+  body.paged.reading #rBot{display:flex;position:fixed;left:0;right:0;bottom:0;height:44px;z-index:25;background:var(--bg);align-items:center;justify-content:space-between;
+    padding:0 max(24px,calc(50% - var(--w)/2));font:500 12px Inter,system-ui,sans-serif;color:var(--muted)}
+}
+@media (max-width:760px){
+  body.paged.reading #textWrap{top:calc(max(var(--vm),12px) + env(safe-area-inset-top) + 4px);bottom:calc(max(var(--vm),12px) + env(safe-area-inset-bottom) + 4px);
+    padding:0 calc(18px + env(safe-area-inset-right)) 0 calc(18px + env(safe-area-inset-left))}
+}
 #toast.act{pointer-events:auto;cursor:pointer;max-width:calc(100vw - 32px);text-align:center}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;z-index:90;font-size:14px;opacity:0;transition:.25s;pointer-events:none}
 #toast.show{opacity:1}
@@ -366,6 +381,7 @@ button,.w,label{touch-action:manipulation}
 
 <div id="settings" class="hidden">
   <label>Theme<div class="seg" id="themeSeg"><button data-v="auto">Auto</button><button data-v="light">☀️</button><button data-v="sepia">📜</button><button data-v="dark">🌙</button></div></label>
+  <label>Reading<div class="seg" id="modeSeg"><button data-v="scroll">↕ Scroll</button><button data-v="paged">↔ Pages</button></div></label>
   <label>Font<div class="seg" id="fontSeg"><button data-v="serif" style="font-family:Literata,serif">Serif</button><button data-v="sans">Sans</button></div></label>
   <label>Text size: <span id="fsV"></span><input type="range" id="fsR" min="14" max="30" step="1"></label>
   <label>Line spacing<input type="range" id="lhR" min="1.3" max="2.3" step="0.05"></label>
@@ -406,7 +422,7 @@ const DB={
   async del(id){memBooks.delete(id);try{await this.tx('readwrite',s=>s.delete(id))}catch(e){}},
 };
 
-let settings=Object.assign({theme:'auto',fs:20,lh:1.75,w:680,font:'serif',lang:'ru',rate:0.95,voice:'',goal:20,hl:true,vm:40},store.get('settings',{}));
+let settings=Object.assign({theme:'auto',fs:20,lh:1.75,w:680,font:'serif',lang:'ru',rate:0.95,voice:'',goal:20,hl:true,vm:40,mode:'scroll'},store.get('settings',{}));
 let library=store.get('library',[]);      // [{id,title,words,chapters,added,type}]
 let vocab=store.get('vocab',{});          // key -> item
 let progress=store.get('progress',{});    // bookId -> {ch,para,pct,at}
@@ -647,10 +663,29 @@ window.addEventListener('scroll',()=>{
 },{passive:true});
 $$('.rmargin').forEach(m=>m.onclick=()=>setBars(true));
 $('#textWrap').addEventListener('click',e=>{
+  if(paged()&&!e.target.closest('.w,button')&&pop.classList.contains('hidden')){
+    const sel=getSelection();if(sel&&!sel.isCollapsed)return;
+    if(e.clientX<innerWidth*0.3)return goPage(page-1);
+    if(e.clientX>innerWidth*0.7)return goPage(page+1);
+  }
   if(innerWidth>760||e.target.closest('.w,button')||!pop.classList.contains('hidden'))return;
   const sel=getSelection();if(sel&&!sel.isCollapsed)return;
   setBars($('#top').classList.contains('hide'));
 });
+let sw=null;
+$('#textWrap').addEventListener('touchstart',e=>{if(!paged()||e.touches.length>1){sw=null;return}const t=e.touches[0];sw={x:t.clientX,y:t.clientY,on:false}},{passive:true});
+$('#textWrap').addEventListener('touchmove',e=>{
+  if(!sw)return;const t=e.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
+  const sel=getSelection();if(sel&&!sel.isCollapsed){sw=null;return}
+  if(!sw.on&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy))sw.on=true;
+  if(sw.on)$('#text').scrollLeft=page*(pw+GAP)-dx;
+},{passive:true});
+$('#textWrap').addEventListener('touchend',e=>{
+  if(!sw||!sw.on){sw=null;return}const dx=e.changedTouches[0].clientX-sw.x;sw=null;
+  if(dx<-50)goPage(page+1);else if(dx>50)goPage(page-1);else goPage(page);
+});
+let rsT;addEventListener('resize',()=>{if(!paged())return;clearTimeout(rsT);rsT=setTimeout(()=>{const p=currentPara();goPara($(`#text p[data-i="${p}"]`))},150)});
+if(document.fonts)document.fonts.ready.then(()=>{if(paged()){const p=currentPara();goPara($(`#text p[data-i="${p}"]`))}});
 $('#logo').onclick=()=>show('library');
 
 /* ================= reader ================= */
@@ -679,9 +714,10 @@ function renderChapter(i,para=0,flash=false){
   $('#nextCh').textContent=i===book.chapters.length-1?'The end 🎉':'Next chapter →';
   requestAnimationFrame(()=>{
     const el=para>0&&$(`#text p[data-i="${para}"]`);
-    if(el){window.scrollTo(0,el.getBoundingClientRect().top+scrollY-topOff());if(flash){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
-    else window.scrollTo(0,0);
-    lastPara=para;savePos();
+    if(paged()){paginate();goPage(para<0?pages-1:pageOf(el),false);if(innerWidth<=760)setBars(false)}
+    else{if($('#text').style.columnWidth)unpaginate();if(el)window.scrollTo(0,el.getBoundingClientRect().top+scrollY-topOff());else window.scrollTo(0,0)}
+    if(el&&flash){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+    lastPara=paged()?currentPara():para;savePos();
   });
   if(drawerTab==='toc'&&$('#drawer').classList.contains('open'))renderDrawer();
 }
@@ -689,9 +725,46 @@ $('#prevCh').onclick=()=>chIdx>0&&renderChapter(chIdx-1);
 $('#nextCh').onclick=()=>chIdx<book.chapters.length-1&&renderChapter(chIdx+1);
 
 let lastPara=0,scrollT;
+/* page-turn mode: the chapter is laid out in screen-wide columns */
+const GAP=48;let page=0,pages=1,pw=0;
+const paged=()=>settings.mode==='paged'&&view==='reader'&&!!book;
+function paginate(){
+  const t=$('#text'),w=$('#textWrap');
+  if(innerWidth>760)w.style.top=Math.round($('#top').getBoundingClientRect().bottom+22)+'px';else w.style.top='';
+  t.style.width='';t.style.columnWidth='';
+  pw=Math.floor(t.getBoundingClientRect().width);
+  t.style.width=pw+'px';t.style.columnWidth=pw+'px';t.style.columnGap=GAP+'px';
+  pages=Math.max(1,Math.round((t.scrollWidth+GAP)/(pw+GAP)));
+}
+function unpaginate(){const t=$('#text');t.style.width=t.style.columnWidth=t.style.columnGap='';t.scrollLeft=0;$('#textWrap').style.top=''}
+function pageOf(el){
+  if(!el)return 0;const t=$('#text'),r=el.getClientRects()[0];if(!r)return 0;
+  return Math.max(0,Math.min(pages-1,Math.floor((r.left-t.getBoundingClientRect().left+t.scrollLeft+2)/(pw+GAP))));
+}
+function goPage(n,anim=true){
+  if(n<0){if(chIdx>0)renderChapter(chIdx-1,-1);return}
+  if(n>=pages){if(chIdx<book.chapters.length-1)renderChapter(chIdx+1,0);else toast('The end 🎉');return}
+  page=n;activity();
+  $('#text').scrollTo({left:n*(pw+GAP),behavior:anim?'smooth':'instant'});
+  clearTimeout(goPage.t);goPage.t=setTimeout(savePos,anim?380:0);
+}
+function goPara(el){
+  if(paged()){paginate();goPage(el?pageOf(el):0,false)}
+  else{if($('#text').style.columnWidth)unpaginate();if(el)window.scrollTo(0,el.getBoundingClientRect().top+scrollY-topOff())}
+}
 function topOff(){const m=$('#rTop');return m&&m.offsetHeight?Math.max(m.offsetHeight+18,60):90}
 function currentPara(){
   const ps=$('#text').querySelectorAll('p');if(!ps.length)return 0;
+  if(paged()&&pw){
+    const base=$('#text').getBoundingClientRect().left;
+    for(let i=0;i<ps.length;i++){const rs=ps[i].getClientRects();if(!rs.length)continue;
+      if(rs[rs.length-1].right-base<=1)continue;
+      if(rs[0].left-base>=-1)return +ps[i].dataset.i;
+      const nx=ps[i+1],r2=nx&&nx.getClientRects()[0];
+      return r2&&r2.left-base<pw?+nx.dataset.i:+ps[i].dataset.i;
+    }
+    return +ps[ps.length-1].dataset.i;
+  }
   let lo=0,hi=ps.length-1,ans=0;const top=topOff()-10;
   while(lo<=hi){const m=(lo+hi)>>1;if(ps[m].getBoundingClientRect().bottom>top){ans=m;hi=m-1}else lo=m+1}
   return ans;
@@ -701,7 +774,7 @@ function savePos(){
   const para=currentPara();
   const before=book.chWords.slice(0,chIdx).reduce((a,b)=>a+b,0)+(paraCum[para]||0);
   const total=book.chWords.reduce((a,b)=>a+b,0);
-  const atEnd=window.innerHeight+scrollY>=document.body.scrollHeight-40;
+  const atEnd=paged()?page>=pages-1:window.innerHeight+scrollY>=document.body.scrollHeight-40;
   const pct=atEnd&&chIdx===book.chapters.length-1?1:before/total;
   if(para>lastPara){dayStat().words+=(paraCum[para]||0)-(paraCum[lastPara]||0)}
   lastPara=para;
@@ -710,7 +783,7 @@ function savePos(){
   $('#progressBar div').style.width=(pct*100).toFixed(2)+'%';
   const left=Math.max(0,Math.round((book.chWords[chIdx]-(paraCum[para]||0))/150));
   $('#rTop span').textContent=book.chapters[chIdx].title;
-  $('#rLeft').textContent=left?left+' min left in chapter':'end of chapter';
+  $('#rLeft').textContent=(paged()?'Page '+(page+1)+' of '+pages+' · ':'')+(left?left+' min left in chapter':'end of chapter');
   $('#rPct').textContent=Math.round(pct*100)+'%';
 }
 window.addEventListener('scroll',()=>{activity();if(view!=='reader')return;clearTimeout(scrollT);scrollT=setTimeout(savePos,250)},{passive:true});
@@ -837,7 +910,8 @@ function speakPara(){
   }
   $$('#text p.reading').forEach(p=>p.classList.remove('reading'));
   const el=$(`#text p[data-i="${tts.para}"]`);
-  if(el){el.classList.add('reading');const r=el.getBoundingClientRect();if(r.top<70||r.bottom>innerHeight-90)window.scrollTo({top:r.top+scrollY-innerHeight*0.3,behavior:'smooth'})}
+  if(el&&paged()){el.classList.add('reading');const pg=pageOf(el);if(pg!==page)goPage(pg)}
+  else if(el){el.classList.add('reading');const r=el.getBoundingClientRect();if(r.top<70||r.bottom>innerHeight-90)window.scrollTo({top:r.top+scrollY-innerHeight*0.3,behavior:'smooth'})}
   $('#ttsInfo').textContent=`¶ ${tts.para+1}/${ch.paras.length}`;
   tts.sents=splitSent(ch.paras[tts.para]);tts.si=0;speakSent(++tts.token);
 }
@@ -1096,6 +1170,8 @@ function applySettings(){
   r.setProperty('--vm',settings.vm+'px');document.body.classList.toggle('vm0',!settings.vm);
   $('#vmR').value=settings.vm;$('#vmV').textContent=settings.vm?settings.vm+'px':'off';
   $$('#themeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.theme));
+  $$('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.mode));
+  document.body.classList.toggle('paged',settings.mode==='paged');
   $$('#fontSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.font));
   $('#fsR').value=settings.fs;$('#fsV').textContent=settings.fs+'px';$('#lhR').value=settings.lh;$('#wR').value=settings.w;
   $('#langS').value=settings.lang;$('#rateR').value=settings.rate;$('#rateV').textContent=settings.rate+'×';
@@ -1107,7 +1183,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applySettin
 $('#setBtn').onclick=()=>{$('#settings').classList.toggle('hidden');if(typeof Sync!=='undefined'&&!Sync.busy)Sync.render()};
 $$('#themeSeg button').forEach(b=>b.onclick=()=>{settings.theme=b.dataset.v;applySettings()});
 $$('#fontSeg button').forEach(b=>b.onclick=()=>{settings.font=b.dataset.v;applySettings()});
-const keepPos=fn=>()=>{const p=view==='reader'?currentPara():null;fn();applySettings();if(p!==null){const el=$(`#text p[data-i="${p}"]`);el&&window.scrollTo(0,el.getBoundingClientRect().top+scrollY-topOff())}};
+const keepPos=fn=>()=>{const p=view==='reader'&&book?currentPara():null;fn();applySettings();if(p!==null)goPara($(`#text p[data-i="${p}"]`))};
+$$('#modeSeg button').forEach(b=>b.onclick=keepPos(()=>{settings.mode=b.dataset.v;if(innerWidth<=760&&view==='reader')setTimeout(()=>setBars(settings.mode!=='paged'),300)}));
 $('#fsR').oninput=keepPos(()=>settings.fs=+$('#fsR').value);
 $('#lhR').oninput=keepPos(()=>settings.lh=+$('#lhR').value);
 $('#wR').oninput=keepPos(()=>settings.w=+$('#wR').value);
@@ -1123,6 +1200,7 @@ document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea'))return;
   if(e.key==='Escape'){closePop();closeDrawer();$('#settings').classList.add('hidden');return}
   if(view==='reader'&&book){
+    if(paged()&&!e.shiftKey&&['ArrowRight','ArrowLeft','PageDown','PageUp',' '].includes(e.key)){e.preventDefault();goPage(page+(e.key==='ArrowLeft'||e.key==='PageUp'?-1:1));return}
     if(e.key==='ArrowRight'&&e.altKey===false&&e.shiftKey){$('#nextCh').click()}
     if(e.key==='ArrowLeft'&&e.shiftKey){$('#prevCh').click()}
     if(e.key==='t'||e.key==='е')$('#tocBtn').click();
